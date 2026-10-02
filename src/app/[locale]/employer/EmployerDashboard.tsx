@@ -4,10 +4,11 @@ import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import {
-  Building2, Users, Car, Leaf, TreePine, Fuel, ParkingCircle, Info, UserPlus, Loader2, FileDown,
+  Building2, Users, Car, Leaf, Fuel, ParkingCircle, Info, UserPlus, Loader2, FileDown,
   BadgeCheck, Route, CheckCircle2, Receipt,
 } from 'lucide-react';
 import type { EmployerDashboardData, EmployerMember } from '@/lib/employer-metrics';
+import { IMPACT } from '@/lib/impact';
 import InviteLinks from './InviteLinks';
 import EmployerJoinCodes from './EmployerJoinCodes';
 
@@ -195,13 +196,18 @@ export default function EmployerDashboard({ data, locale }: { data: EmployerDash
           {t('measuredEmpty')}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-4">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-4">
           <Metric icon={Car} value={fmt.int(measured.carpoolDays)} label={t('measuredCarpools')} hint={t('thisMonth')} />
           <Metric icon={Route} value={`${fmt.int(measured.kmShared)} km`} label={t('measuredKm')} hint={t('thisMonth')} />
           <Metric icon={Leaf} value={`${fmt.int(measured.co2Kg)} kg`} label={t('co2Avoided')} hint={t('thisMonth')} />
-          <Metric icon={TreePine} value={fmt.dec1(measured.trees)} label={t('treesEquivalent')} hint={t('thisMonth')} />
         </div>
       )}
+
+      {/* How the CO2 figure is estimated — shown wherever a CO2 number appears */}
+      <div className="flex items-start gap-2 text-sm text-gray-500 mb-4 bg-gray-50 border border-gray-200 rounded-lg p-3">
+        <Info className="h-4 w-4 mt-0.5 shrink-0 text-gray-400" />
+        <span>{t('co2Note', { km: fmt.int(company.avgCommuteKm * 2), cons: fmt.dec1(IMPACT.L_PER_100KM) })}</span>
+      </div>
 
       {/* Impact projection */}
       <h2 className="text-lg font-semibold text-gray-900 mt-8 mb-1">{t('impactTitle')}</h2>
@@ -209,10 +215,9 @@ export default function EmployerDashboard({ data, locale }: { data: EmployerDash
         <Info className="h-4 w-4 mt-0.5 shrink-0 text-gray-400" />
         <span>{t('impactDisclaimer', { count: counts.active })}</span>
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <Metric icon={Car} value={fmt.dec1(projection.carsRemoved)} label={t('carsRemoved')} />
         <Metric icon={Leaf} value={`${fmt.int(projection.co2KgYear)} kg`} label={t('co2Avoided')} hint={t('perYear')} />
-        <Metric icon={TreePine} value={fmt.int(projection.trees)} label={t('treesEquivalent')} />
         <Metric icon={Fuel} value={`${fmt.int(projection.litresYear)} L`} label={t('fuelSaved')} hint={t('perYear')} />
         <Metric icon={ParkingCircle} value={fmt.money(projection.parkingYear)} label={t('parkingSaved')} hint={t('perYear')} />
       </div>

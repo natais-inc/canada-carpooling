@@ -6,7 +6,6 @@
 
 export const IMPACT = {
   GAS_KG_PER_L: 2.31, // kg CO2 per litre of gasoline
-  TREE_KG_YEAR: 21, // kg CO2 absorbed per tree per year (illustrative)
   L_PER_100KM: 8.5, // average car fuel consumption
   OCCUPANCY: 2.5, // average people per carpool
   WORKING_DAYS_YEAR: 260, // working days used to prorate annual parking cost
@@ -28,11 +27,6 @@ export function emissionsKg(litres: number): number {
   return litres * IMPACT.GAS_KG_PER_L;
 }
 
-/** Tree-equivalent for a mass of CO2 (illustrative). */
-export function treesEquivalent(kg: number): number {
-  return kg / IMPACT.TREE_KG_YEAR;
-}
-
 /** Parking cost avoided for one working day. */
 export function parkingSavedPerDay(cars: number, parkingCostYear: number): number {
   return cars * (parkingCostYear / IMPACT.WORKING_DAYS_YEAR);
@@ -43,8 +37,7 @@ export type MeasuredImpact = {
   kmShared: number; // commute km covered by carpooling (round trips)
   carsRemoved: number; // cars-equivalent taken off the road
   litres: number; // fuel avoided
-  co2Kg: number; // CO2 avoided
-  trees: number; // tree-equivalent
+  co2Kg: number; // CO2 avoided — an ESTIMATE (see IMPACT assumptions), never a verified figure
 };
 
 /**
@@ -64,6 +57,5 @@ export function measuredImpact(carpoolDays: number, avgCommuteKm: number): Measu
     carsRemoved: cars,
     litres,
     co2Kg,
-    trees: treesEquivalent(co2Kg),
   };
 }

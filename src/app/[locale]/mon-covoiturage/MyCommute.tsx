@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Building2, Check, X, Loader2, MapPin, Clock, Car, Users, Sparkles, Leaf, Route, TreePine, Bell } from 'lucide-react';
+import { Building2, Check, X, Loader2, MapPin, Clock, Car, Users, Sparkles, Leaf, Route, Bell } from 'lucide-react';
 import type { Match } from '@/lib/matching';
 import GroupsPanel from './GroupsPanel';
 
@@ -14,7 +14,6 @@ export type PersonalImpact = {
   monthCo2Kg: number;
   allTimeKm: number;
   allTimeCo2Kg: number;
-  allTimeTrees: number;
 };
 
 export type EmployeeMembership = {
@@ -204,8 +203,6 @@ function MatchList({ matches, t, locale }: { matches: Match[]; t: any; locale: s
 function ImpactPanel({ impact, t, locale }: { impact: PersonalImpact; t: any; locale: string }) {
   const loc = locale === 'en' ? 'en-CA' : 'fr-CA';
   const int = (n: number) => new Intl.NumberFormat(loc, { maximumFractionDigits: 0 }).format(Math.round(n));
-  const dec1 = (n: number) =>
-    new Intl.NumberFormat(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n);
 
   return (
     <div className="mt-6 border-t border-gray-100 pt-5">
@@ -236,11 +233,10 @@ function ImpactPanel({ impact, t, locale }: { impact: PersonalImpact; t: any; lo
             </div>
           </div>
           <p className="text-xs text-gray-500 mt-3 flex items-center gap-1.5">
-            <TreePine className="h-3.5 w-3.5 text-green-600 shrink-0" />
+            <Leaf className="h-3.5 w-3.5 text-green-600 shrink-0" />
             {t('impactAllTime', {
               carpools: int(impact.allTimeCarpools),
               co2: int(impact.allTimeCo2Kg),
-              trees: dec1(impact.allTimeTrees),
             })}
           </p>
         </>

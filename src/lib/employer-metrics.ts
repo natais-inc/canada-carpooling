@@ -10,7 +10,6 @@ import {
   carsRemoved,
   litresSaved,
   emissionsKg,
-  treesEquivalent,
   measuredImpact,
   type MeasuredImpact,
 } from '@/lib/impact';
@@ -44,7 +43,6 @@ export type EmployerDashboardData = {
     carsRemoved: number;
     litresYear: number;
     co2KgYear: number;
-    trees: number;
     parkingYear: number;
   };
   /**
@@ -111,7 +109,6 @@ export async function getEmployerDashboard(companyId: string): Promise<EmployerD
   const annualKmPerParticipant = company.avgCommuteKm * 2 * IMPACT.WORKING_DAYS_YEAR; // round trip × working days
   const litresYear = litresSaved(cars, annualKmPerParticipant);
   const co2KgYear = emissionsKg(litresYear);
-  const trees = treesEquivalent(co2KgYear);
   const parkingYear = cars * company.parkingCostYear; // each car removed frees ~1 place
 
   // Measured impact — from carpools actually recorded this month.
@@ -142,7 +139,6 @@ export async function getEmployerDashboard(companyId: string): Promise<EmployerD
       carsRemoved: cars,
       litresYear,
       co2KgYear,
-      trees,
       parkingYear,
     },
     measured,

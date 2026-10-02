@@ -75,7 +75,6 @@ export default async function MyCarpoolPage({ params }: { params: { locale: stri
           monthCo2Kg: month.co2Kg,
           allTimeKm: total.kmShared,
           allTimeCo2Kg: total.co2Kg,
-          allTimeTrees: total.trees,
         };
         // Nudge a member who has declared a commute but hasn't logged recently.
         const hasCommute = !!m.commuteDays;

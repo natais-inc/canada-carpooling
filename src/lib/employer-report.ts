@@ -27,7 +27,6 @@ type Strings = {
   impactTitle: string;
   carsRemoved: string;
   co2Avoided: string;
-  trees: string;
   fuel: string;
   parking: string;
   perYear: string;
@@ -46,8 +45,7 @@ const STR: Record<'fr' | 'en', Strings> = {
     activeMembers: (n) => `${n} employés participants (membres actifs)`,
     impactTitle: 'Impact annuel estimé',
     carsRemoved: 'Voitures retirées de la route',
-    co2Avoided: 'CO2 évité',
-    trees: 'Équivalent en arbres',
+    co2Avoided: 'CO2 évité (estimation)',
     fuel: 'Carburant économisé',
     parking: 'Coût de stationnement évité',
     perYear: '/ an',
@@ -55,11 +53,13 @@ const STR: Record<'fr' | 'en', Strings> = {
     method: (a) => [
       `Trajet moyen : ${a.km} km aller-retour, ${a.days} jours ouvrables par an.`,
       `Taux d'occupation moyen : ${a.occ} personnes par voiture ; consommation : ${a.cons} L / 100 km.`,
-      'Facteur d\'émission essence : 2,31 kg de CO2 par litre. Arbre : 21 kg de CO2 absorbé par an.',
+      'Facteur d\'émission essence : 2,31 kg de CO2 par litre.',
+      'On suppose que chaque participant aurait sinon fait le trajet seul en voiture ; les détours ne sont pas soustraits.',
     ],
     disclaimer: (n) =>
       `Projection annuelle fondée sur ${n} membres actifs supposés covoiturer leur trajet. ` +
-      'Les chiffres réels remplaceront cette estimation à mesure que les trajets sont enregistrés.',
+      'Les chiffres réels remplaceront cette estimation à mesure que les trajets sont enregistrés. ' +
+      'Le CO2 indiqué est une estimation indicative, non vérifiée par un tiers : ne l\'utilisez pas telle quelle dans une déclaration d\'émissions.',
     footer: 'Produit par CarpoolWork · carpoolwork.ca',
   },
   en: {
@@ -70,8 +70,7 @@ const STR: Record<'fr' | 'en', Strings> = {
     activeMembers: (n) => `${n} participating employees (active members)`,
     impactTitle: 'Estimated annual impact',
     carsRemoved: 'Cars taken off the road',
-    co2Avoided: 'CO2 avoided',
-    trees: 'Tree equivalent',
+    co2Avoided: 'CO2 avoided (estimate)',
     fuel: 'Fuel saved',
     parking: 'Parking cost avoided',
     perYear: '/ year',
@@ -79,11 +78,13 @@ const STR: Record<'fr' | 'en', Strings> = {
     method: (a) => [
       `Average commute: ${a.km} km round trip, ${a.days} working days per year.`,
       `Average occupancy: ${a.occ} people per car; fuel use: ${a.cons} L / 100 km.`,
-      'Gasoline emission factor: 2.31 kg CO2 per litre. Tree: 21 kg CO2 absorbed per year.',
+      'Gasoline emission factor: 2.31 kg CO2 per litre.',
+      'Each participant is assumed to have otherwise driven alone; detours are not subtracted.',
     ],
     disclaimer: (n) =>
       `Annual projection based on ${n} active members assumed to carpool their commute. ` +
-      'Real figures will replace this estimate as trips are recorded.',
+      'Real figures will replace this estimate as trips are recorded. ' +
+      'The CO2 shown is an indicative estimate, not verified by a third party: do not use it as-is in an emissions disclosure.',
     footer: 'Produced by CarpoolWork · carpoolwork.ca',
   },
 };
@@ -141,7 +142,6 @@ export async function buildEmployerReport(
   const rows: Array<[string, string]> = [
     [s.carsRemoved, dec1(data.projection.carsRemoved)],
     [s.co2Avoided, `${int(data.projection.co2KgYear)} kg ${s.perYear}`],
-    [s.trees, int(data.projection.trees)],
     [s.fuel, `${int(data.projection.litresYear)} L ${s.perYear}`],
     [s.parking, `${money(data.projection.parkingYear)} ${s.perYear}`],
   ];
