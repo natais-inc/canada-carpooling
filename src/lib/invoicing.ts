@@ -19,7 +19,8 @@ export function invoiceNumber(year: number, month: number, companyId: string): s
   return `CW-${year}${pad2(month)}-${companyId.slice(-6)}`;
 }
 
-async function distinctParticipants(companyId: string, from: Date, to: Date): Promise<number> {
+/** Distinct members with at least one carpool in [from, to) — the billing basis. Shared with the monthly report. */
+export async function distinctParticipants(companyId: string, from: Date, to: Date): Promise<number> {
   const rows = await prisma.carpoolLog.groupBy({
     by: ['membershipId'],
     where: { companyId, date: { gte: from, lt: to } },

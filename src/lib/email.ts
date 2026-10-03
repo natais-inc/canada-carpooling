@@ -10,6 +10,9 @@
  *   NEXT_PUBLIC_APP_URL — e.g. "https://carpoolwork.ca" (for links; falls back to that)
  */
 
+import type { MonthlyReport } from '@/lib/monthly-report';
+import { IMPACT } from '@/lib/impact';
+
 export type EmailResult = { ok: boolean; skipped?: boolean; error?: string; id?: string };
 
 const FROM = process.env.EMAIL_FROM || 'CarpoolWork <no-reply@carpoolwork.ca>';
@@ -162,5 +165,99 @@ export function nudgeEmail(lang: 'fr' | 'en', rawFirstName: string, url: string)
       ctaText: 'Déclarer un covoiturage', ctaUrl: url,
     }),
     text: `Déclarer un covoiturage : ${url}`,
+  };
+}
+
+// ---- Monthly employer report ------------------------------------------------
+
+/**
+ * Monthly report sent to each employer admin on the 1st (see
+ * /api/cron/monthly-report). Measured figures and estimates are kept visibly
+ * apart, and every estimate states its assumptions.
+ */
+export function monthlyReportEmail(lang: 'fr' | 'en', r: MonthlyReport, dashboardUrl: string) {
+  const loc = lang === 'en' ? 'en-CA' : 'fr-CA';
+  const int = (n: number) => new Intl.NumberFormat(loc, { maximumFractionDigits: 0 }).format(Math.round(n));
+  const dec1 = (n: number) => new Intl.NumberFormat(loc, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(n);
+  const monthLabel = new Intl.DateTimeFormat(loc, { month: 'long', year: 'numeric', timeZone: 'UTC' })
+    .format(new Date(Date.UTC(r.year, r.month - 1, 15)));
+  const company = escapeHtml(r.companyName);
+
+  const row = (label: string, value: string, estimate = false) =>
+    `<tr>
+       <td style="padding:9px 0;border-bottom:1px solid #eef0f5;color:#3b4150;">${label}${
+         estimate ? ` <span style="color:#98a0af;font-size:13px;">${lang === 'en' ? '(estimate)' : '(estimation)'}</span>` : ''
+       }</td>
+       <td style="padding:9px 0;border-bottom:1px solid #eef0f5;text-align:right;font-weight:700;color:#1b1f27;white-space:nowrap;">${value}</td>
+     </tr>`;
+  const small = (html: string) => `<p style="font-size:13px;line-height:1.5;color:#6b7280;margin:14px 0 0;">${html}</p>`;
+
+  const t = lang === 'en'
+    ? {
+        subject: `Your CarpoolWork report — ${monthLabel}`,
+        heading: `${monthLabel} report — ${company}`,
+        intro: `Here is how your employees carpooled in ${monthLabel}.`,
+        none: `No carpool was logged in ${monthLabel}. ${r.enrolledMembers === 1 ? '1 employee is' : `${int(r.enrolledMembers)} employees are`} enrolled; a reminder to your teams can help them get started, and we are glad to help.`,
+        participants: 'Active participants (at least one carpool)',
+        enrolled: 'Members enrolled to date',
+        carpools: 'Carpools logged',
+        km: 'Kilometres shared',
+        parking: 'Parking spaces freed',
+        parkingUnit: 'space-days',
+        co2: 'CO₂ avoided',
+        method: `Participants, carpools and kilometres are measured from logged trips; active participants are the basis of your invoice. Parking and CO₂ are estimates: they assume 2.5 people per car, a ${int(r.avgCommuteKm * 2)} km round trip (your declared average), ${dec1(IMPACT.L_PER_100KM)} L/100 km, 2.31 kg of CO₂ per litre, and that each participant would otherwise have driven alone. A space-day is one parking space left empty for one working day. Do not use these estimates as-is in an emissions disclosure.`,
+        auto: 'This report is sent automatically on the 1st of each month to your company’s CarpoolWork administrators.',
+        cta: 'Open the dashboard',
+      }
+    : {
+        subject: `Votre rapport CarpoolWork — ${monthLabel}`,
+        heading: `Rapport de ${monthLabel} — ${company}`,
+        intro: `Voici le bilan du covoiturage de vos employés en ${monthLabel}.`,
+        none: `Aucun covoiturage n'a été enregistré en ${monthLabel}. ${r.enrolledMembers === 1 ? '1 employé est inscrit' : `${int(r.enrolledMembers)} employés sont inscrits`} ; un rappel auprès de vos équipes peut aider à démarrer, et nous pouvons vous y aider.`,
+        participants: 'Participants actifs (au moins un covoiturage)',
+        enrolled: 'Membres inscrits à ce jour',
+        carpools: 'Covoiturages enregistrés',
+        km: 'Kilomètres partagés',
+        parking: 'Places de stationnement libérées',
+        parkingUnit: 'places-jours',
+        co2: 'CO₂ évité',
+        method: `Participants, covoiturages et kilomètres sont mesurés à partir des trajets enregistrés ; les participants actifs sont la base de votre facture. Le stationnement et le CO₂ sont des estimations : elles supposent 2,5 personnes par voiture, un trajet de ${int(r.avgCommuteKm * 2)} km aller-retour (moyenne déclarée par votre entreprise), ${dec1(IMPACT.L_PER_100KM)} L/100 km, 2,31 kg de CO₂ par litre, et que chaque participant aurait sinon fait le trajet seul. Une place-jour correspond à une place inoccupée pendant une journée de travail. N'utilisez pas ces estimations telles quelles dans une déclaration d'émissions.`,
+        auto: 'Ce rapport est envoyé automatiquement le 1er de chaque mois aux gestionnaires CarpoolWork de votre entreprise.',
+        cta: 'Ouvrir le tableau de bord',
+      };
+
+  const active = r.carpools > 0;
+  const table = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:15px;margin-top:14px;">
+      ${row(t.participants, int(r.activeParticipants))}
+      ${row(t.enrolled, int(r.enrolledMembers))}
+      ${row(t.carpools, int(r.carpools))}
+      ${row(t.km, `${int(r.kmShared)} km`)}
+      ${row(t.parking, `${int(r.parkingSpaceDays)} ${t.parkingUnit}`, true)}
+      ${row(t.co2, `${int(r.co2Kg)} kg`, true)}
+    </table>`;
+
+  const bodyHtml = active
+    ? `<p style="margin:0;">${t.intro}</p>${table}${small(t.method)}${small(t.auto)}`
+    : `<p style="margin:0;">${t.none}</p>${small(t.auto)}`;
+
+  const sep = lang === 'en' ? ': ' : ' : '; // French typography: space before the colon
+  const est = lang === 'en' ? 'estimate' : 'estimation';
+  const textLines = active
+    ? [
+        t.intro, '',
+        `${t.participants}${sep}${int(r.activeParticipants)}`,
+        `${t.enrolled}${sep}${int(r.enrolledMembers)}`,
+        `${t.carpools}${sep}${int(r.carpools)}`,
+        `${t.km}${sep}${int(r.kmShared)} km`,
+        `${t.parking} (${est})${sep}${int(r.parkingSpaceDays)} ${t.parkingUnit}`,
+        `${t.co2} (${est})${sep}${int(r.co2Kg)} kg`,
+        '', t.method, '', t.auto,
+      ]
+    : [t.none, '', t.auto];
+
+  return {
+    subject: t.subject,
+    html: brandedEmail({ lang, heading: t.heading, bodyHtml, ctaText: t.cta, ctaUrl: dashboardUrl }),
+    text: [...textLines, '', `${t.cta}${sep}${dashboardUrl}`].join('\n'),
   };
 }
