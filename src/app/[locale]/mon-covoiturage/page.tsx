@@ -16,7 +16,7 @@ export default async function MyCarpoolPage({ params }: { params: { locale: stri
   const { locale } = params;
   const session = await getServerSession(authOptions);
   const userId = (session?.user as any)?.id as string | undefined;
-  if (!userId) redirect(`/${locale}/auth/login`);
+  if (!userId) redirect(`/${locale}/auth/login?callbackUrl=/${locale}/mon-covoiturage`);
 
   let memberships: EmployeeMembership[] = [];
   try {

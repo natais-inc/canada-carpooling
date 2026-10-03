@@ -43,7 +43,8 @@ export function inviteTarget(groups: Group[] | null) {
 /**
  * Invite a colleague (by membership id or, as a fallback, by email) into the
  * member's group — creating the group on the first invitation.
- * Returns null on success, or an error code from the API.
+ * Returns null on success, 'already' when the colleague was already invited
+ * (no new e-mail is sent), or an error code from the API.
  */
 export async function inviteColleague(
   membershipId: string,
@@ -76,8 +77,8 @@ export async function inviteColleague(
             memberEmails: invitee.email ? [invitee.email] : [],
           }),
         });
-    if (res.ok) return null;
     const b = await res.json().catch(() => ({}));
+    if (res.ok) return b.already ? 'already' : null;
     return typeof b.error === 'string' ? b.error : 'error';
   } catch {
     return 'error';
@@ -109,7 +110,10 @@ export default function GroupsPanel({
     setSending(true);
     setEmailMsg(null);
     const err = await inviteColleague(membershipId, groups, { email: value }, locale);
-    if (err) {
+    if (err === 'already') {
+      setEmail('');
+      setEmailMsg({ ok: true, text: t('invitePending') });
+    } else if (err) {
       setEmailMsg({ ok: false, text: inviteErrorText(err, t) });
     } else {
       setEmail('');

@@ -9,11 +9,13 @@
  *   PATCH { groupId, membershipId, action:'accept'|'decline'|'leave' }
  *   PATCH { groupId, membershipId, action:'invite', inviteeMembershipId | inviteeEmail }
  *         → an ACTIVE member adds a colleague to a group that isn't full.
+ * Every new invitation e-mails the invitee (French and English in one message).
  */
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/db';
+import { sendEmail, groupInviteEmail, appBaseUrl, emailConfigured } from '@/lib/email';
 
 export const dynamic = 'force-dynamic';
 
@@ -80,6 +82,44 @@ function cleanList(v: unknown, lower = false): string[] {
     .map((x: unknown) => String(x || '').trim())
     .map((x: string) => (lower ? x.toLowerCase() : x))
     .filter(Boolean);
+}
+
+/**
+ * E-mail each newly invited colleague so the invitation doesn't wait for their
+ * next visit. Best-effort: a failed or skipped e-mail never fails the request
+ * (the invitation is already saved and visible in their space).
+ */
+async function notifyInvitees(groupId: string, inviterMembershipId: string, inviteeIds: string[]) {
+  if (inviteeIds.length === 0 || !emailConfigured()) return;
+  try {
+    const [group, inviter, invitees] = await Promise.all([
+      prisma.carpoolGroup.findUnique({
+        where: { id: groupId },
+        select: { name: true, company: { select: { name: true } } },
+      }),
+      prisma.companyMembership.findUnique({
+        where: { id: inviterMembershipId },
+        select: { user: { select: { firstName: true, lastName: true } } },
+      }),
+      prisma.companyMembership.findMany({
+        where: { id: { in: inviteeIds } },
+        select: { user: { select: { email: true, preferredLanguage: true } } },
+      }),
+    ]);
+    if (!group || !inviter) return;
+    const inviterName =
+      [inviter.user.firstName, inviter.user.lastName].filter(Boolean).join(' ').trim() || 'CarpoolWork';
+    const base = appBaseUrl();
+    const urls = { fr: `${base}/fr/mon-covoiturage`, en: `${base}/en/mon-covoiturage` };
+    for (const m of invitees as { user: { email: string; preferredLanguage: string } }[]) {
+      if (!m.user?.email) continue;
+      const lang = m.user.preferredLanguage === 'en' ? 'en' : 'fr';
+      const tpl = groupInviteEmail(lang, { inviter: inviterName, group: group.name, company: group.company.name }, urls);
+      await sendEmail({ to: m.user.email, subject: tpl.subject, html: tpl.html, text: tpl.text });
+    }
+  } catch (e) {
+    console.error('[groups] invitation e-mail failed', (e as Error)?.message || e);
+  }
 }
 
 type MemberOut = { membershipId: string; name: string; status: string; isCreator: boolean };
@@ -172,6 +212,8 @@ export async function POST(req: NextRequest) {
     select: { id: true },
   });
 
+  await notifyInvitees(group.id, membershipId, invitees);
+
   const shaped = await shapeGroup(group.id);
   return NextResponse.json({ ok: true, group: shaped, invited: invitees.length });
 }
@@ -231,6 +273,7 @@ export async function PATCH(req: NextRequest) {
     } else {
       await prisma.carpoolGroupMember.create({ data: { groupId, membershipId: inviteeId, status: 'INVITED' } });
     }
+    await notifyInvitees(groupId, membershipId, [inviteeId]);
     return NextResponse.json({ ok: true, group: await shapeGroup(groupId) });
   }
 

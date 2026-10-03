@@ -68,12 +68,19 @@ export function escapeHtml(input: string): string {
     .replace(/'/g, '&#39;');
 }
 
+const FOOTER: Record<'fr' | 'en', string> = {
+  en: 'CarpoolWork — North American Technologies and AI Solutions Inc., 151 Alma Street, Oshawa, Ontario L1G 2C3, Canada. You received this email because you use CarpoolWork. Questions or unsubscribe: support@carpoolwork.ca',
+  fr: 'CarpoolWork — North American Technologies and AI Solutions Inc., 151 Alma Street, Oshawa (Ontario) L1G 2C3, Canada. Vous recevez ce courriel car vous utilisez CarpoolWork. Questions ou désabonnement : support@carpoolwork.ca',
+};
+
+/** One line of plain text, safe for a subject (no line breaks or tabs). */
+function oneLine(input: string): string {
+  return String(input).replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+}
+
 /** Wrap body content in a simple, email-client-safe branded template. */
 export function brandedEmail(opts: { lang: 'fr' | 'en'; heading: string; bodyHtml: string; ctaText?: string; ctaUrl?: string }): string {
-  const footer =
-    opts.lang === 'en'
-      ? 'CarpoolWork — North American Technologies and AI Solutions Inc., 151 Alma Street, Oshawa, Ontario L1G 2C3, Canada. You received this email because you use CarpoolWork. Questions or unsubscribe: support@carpoolwork.ca'
-      : 'CarpoolWork — North American Technologies and AI Solutions Inc., 151 Alma Street, Oshawa (Ontario) L1G 2C3, Canada. Vous recevez ce courriel car vous utilisez CarpoolWork. Questions ou désabonnement : support@carpoolwork.ca';
+  const footer = FOOTER[opts.lang];
   const cta =
     opts.ctaText && opts.ctaUrl
       ? `<tr><td style="padding:8px 0 24px;">
@@ -165,6 +172,83 @@ export function nudgeEmail(lang: 'fr' | 'en', rawFirstName: string, url: string)
       ctaText: 'Déclarer un covoiturage', ctaUrl: url,
     }),
     text: `Déclarer un covoiturage : ${url}`,
+  };
+}
+
+type EmailBlock = { lang: 'fr' | 'en'; heading: string; bodyHtml: string; ctaText: string; ctaUrl: string };
+
+/**
+ * The same message in both official languages in one email: the reader's
+ * language first, then the other, separated by a rule. Footer in both.
+ */
+export function bilingualEmail(blocks: [EmailBlock, EmailBlock]): string {
+  const follows = blocks[0].lang === 'fr' ? 'English follows' : 'Le français suit';
+  const block = (b: EmailBlock) => `
+          <tr><td lang="${b.lang}" style="font-size:19px;font-weight:700;color:#1b1f27;padding-bottom:10px;">${b.heading}</td></tr>
+          <tr><td lang="${b.lang}" style="font-size:15px;line-height:1.55;color:#3b4150;padding-bottom:18px;">${b.bodyHtml}</td></tr>
+          <tr><td style="padding:0 0 24px;">
+            <a href="${b.ctaUrl}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:11px 20px;border-radius:8px;">${b.ctaText}</a>
+          </td></tr>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body style="margin:0;background:#f4f6fb;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f6fb;padding:24px 0;">
+      <tr><td align="center">
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border:1px solid #e6e9f0;border-radius:14px;padding:28px;">
+          <tr><td style="padding-bottom:18px;">
+            <span style="font-size:20px;font-weight:800;color:${BRAND};">CarpoolWork</span>
+            <span style="font-size:12px;color:#98a0af;padding-left:8px;">(${follows})</span>
+          </td></tr>
+          ${block(blocks[0])}
+          <tr><td style="border-top:1px solid #eef0f5;padding-top:24px;"></td></tr>
+          ${block(blocks[1])}
+          <tr><td style="border-top:1px solid #eef0f5;padding-top:16px;font-size:12px;color:#98a0af;">
+            ${FOOTER[blocks[0].lang]}<br><br>${FOOTER[blocks[1].lang]}
+          </td></tr>
+        </table>
+      </td></tr>
+    </table></body></html>`;
+}
+
+/**
+ * Sent to a colleague invited into a carpool group (one-click invite or by
+ * email). Bilingual, reader's preferred language first. Names come from user
+ * input, so they are escaped in the HTML and flattened in the subject.
+ */
+export function groupInviteEmail(
+  firstLang: 'fr' | 'en',
+  raw: { inviter: string; group: string; company: string },
+  urls: { fr: string; en: string },
+) {
+  const inviter = escapeHtml(raw.inviter);
+  const group = escapeHtml(raw.group);
+  const company = escapeHtml(raw.company);
+
+  const fr: EmailBlock = {
+    lang: 'fr',
+    heading: `${inviter} vous invite dans son groupe de covoiturage`,
+    bodyHtml: `${inviter}, votre collègue chez ${company}, vous invite à rejoindre le groupe «&nbsp;${group}&nbsp;» sur CarpoolWork. Les membres covoiturent vers le travail et alternent au volant. Ouvrez votre espace pour accepter ou refuser l'invitation.`,
+    ctaText: "Voir l'invitation",
+    ctaUrl: urls.fr,
+  };
+  const en: EmailBlock = {
+    lang: 'en',
+    heading: `${inviter} invited you to a carpool group`,
+    bodyHtml: `${inviter}, your colleague at ${company}, invited you to join the “${group}” group on CarpoolWork. Members carpool to work and take turns driving. Open your space to accept or decline the invitation.`,
+    ctaText: 'View the invitation',
+    ctaUrl: urls.en,
+  };
+
+  const name = oneLine(raw.inviter);
+  const subjects = { fr: `${name} vous invite à covoiturer`, en: `${name} invited you to carpool` };
+  const texts = {
+    fr: `${oneLine(raw.inviter)}, votre collègue chez ${oneLine(raw.company)}, vous invite à rejoindre le groupe «\u00a0${oneLine(raw.group)}\u00a0» sur CarpoolWork. Les membres covoiturent vers le travail et alternent au volant.\nAccepter ou refuser l'invitation : ${urls.fr}`,
+    en: `${oneLine(raw.inviter)}, your colleague at ${oneLine(raw.company)}, invited you to join the "${oneLine(raw.group)}" group on CarpoolWork. Members carpool to work and take turns driving.\nAccept or decline the invitation: ${urls.en}`,
+  };
+  const order: ['fr', 'en'] | ['en', 'fr'] = firstLang === 'en' ? ['en', 'fr'] : ['fr', 'en'];
+
+  return {
+    subject: `${subjects[order[0]]} / ${subjects[order[1]]}`,
+    html: bilingualEmail(firstLang === 'en' ? [en, fr] : [fr, en]),
+    text: `${texts[order[0]]}\n\n---\n\n${texts[order[1]]}`,
   };
 }
 

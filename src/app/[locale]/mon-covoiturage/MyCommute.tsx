@@ -164,7 +164,7 @@ function MatchList({
     setInviting(id);
     setErrors((prev) => ({ ...prev, [id]: '' }));
     const err = await inviteColleague(membershipId, groups, { membershipId: id }, locale);
-    if (err) setErrors((prev) => ({ ...prev, [id]: inviteErrorText(err, t) }));
+    if (err && err !== 'already') setErrors((prev) => ({ ...prev, [id]: inviteErrorText(err, t) }));
     await reloadGroups();
     setInviting(null);
   }
