@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Building2, Check, X, Loader2, MapPin, Clock, Car, Users, Sparkles, Leaf, Route, Bell } from 'lucide-react';
+import { Building2, Check, X, Loader2, MapPin, Clock, Car, Users, Sparkles, Leaf, Route, Bell, UserPlus } from 'lucide-react';
 import type { Match } from '@/lib/matching';
-import GroupsPanel from './GroupsPanel';
+import GroupsPanel, { useMyGroups, inviteTarget, inviteColleague, inviteErrorText, type Group } from './GroupsPanel';
 
 export type PersonalImpact = {
   monthCarpools: number;
@@ -138,9 +138,67 @@ function PendingCard({ m, t }: { m: EmployeeMembership; t: any }) {
   );
 }
 
-function MatchList({ matches, t, locale }: { matches: Match[]; t: any; locale: string }) {
+function MatchList({
+  matches, t, locale, membershipId, groups, reloadGroups,
+}: {
+  matches: Match[]; t: any; locale: string; membershipId: string; groups: Group[] | null; reloadGroups: () => Promise<void>;
+}) {
   const km1 = (n: number) =>
     n.toLocaleString(locale === 'en' ? 'en-CA' : 'fr-CA', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  // One invitation at a time: a double click must not create two groups.
+  const [inviting, setInviting] = useState<string | null>(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const { hasActive, target, active } = inviteTarget(groups);
+
+  /** This colleague's status in one of my active groups, if any. */
+  function statusInMyGroups(id: string): string | null {
+    for (const g of active) {
+      const mm = g.members.find((x) => x.membershipId === id);
+      if (mm) return mm.status;
+    }
+    return null;
+  }
+
+  async function invite(id: string) {
+    if (inviting) return;
+    setInviting(id);
+    setErrors((prev) => ({ ...prev, [id]: '' }));
+    const err = await inviteColleague(membershipId, groups, { membershipId: id }, locale);
+    if (err) setErrors((prev) => ({ ...prev, [id]: inviteErrorText(err, t) }));
+    await reloadGroups();
+    setInviting(null);
+  }
+
+  function inviteControl(id: string) {
+    if (groups === null) return null;
+    const status = statusInMyGroups(id);
+    if (status === 'ACTIVE') {
+      return (
+        <span className="inline-flex items-center gap-1 text-xs font-medium text-green-700 bg-green-50 rounded-full px-2 py-1 whitespace-nowrap">
+          <Check className="h-3.5 w-3.5" /> {t('inGroup')}
+        </span>
+      );
+    }
+    if (status === 'INVITED') {
+      return (
+        <span className="text-xs text-gray-500 bg-gray-100 rounded-full px-2 py-1 whitespace-nowrap">{t('invitePending')}</span>
+      );
+    }
+    if (hasActive && !target) {
+      return <span className="text-xs text-gray-400 whitespace-nowrap">{t('groupFull')}</span>;
+    }
+    return (
+      <button
+        onClick={() => invite(id)}
+        disabled={!!inviting}
+        className="inline-flex items-center gap-1.5 rounded-lg border border-brand-300 text-brand-700 text-xs font-medium px-2.5 py-1.5 hover:bg-brand-50 disabled:opacity-50 whitespace-nowrap"
+      >
+        {inviting === id ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserPlus className="h-3.5 w-3.5" />}
+        {t('inviteToGroup')}
+      </button>
+    );
+  }
+
   return (
     <div className="mt-6 border-t border-gray-100 pt-5">
       <div className="flex items-center gap-2 mb-1">
@@ -188,6 +246,12 @@ function MatchList({ matches, t, locale }: { matches: Match[]; t: any; locale: s
                     {mt.role && (
                       <span className="text-xs bg-gray-100 text-gray-600 rounded px-1.5 py-0.5">{t(`role_${mt.role}`)}</span>
                     )}
+                  </div>
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                    {inviteControl(mt.membershipId)}
+                    {errors[mt.membershipId] ? (
+                      <span className="text-xs text-red-600">{errors[mt.membershipId]}</span>
+                    ) : null}
                   </div>
                 </div>
               </div>
@@ -275,6 +339,9 @@ function CommuteForm({
   // confirmed elsewhere on the page updates carpoolCount via router.refresh()).
   useEffect(() => { setCount(carpoolCount); }, [carpoolCount]);
   const [logDone, setLogDone] = useState(false);
+
+  // Groups are shared by the match list (one-click invite) and the groups panel.
+  const { groups, reload: reloadGroups } = useMyGroups(m.id);
 
   function useMyLocation() {
     if (typeof navigator === 'undefined' || !navigator.geolocation) { setGeoErr(true); return; }
@@ -465,10 +532,17 @@ function CommuteForm({
         {msg ? <span className={`text-sm ${msg.ok ? 'text-green-700' : 'text-red-600'}`}>{msg.text}</span> : null}
       </div>
 
-      <MatchList matches={matches} t={t} locale={locale} />
+      <MatchList
+        matches={matches}
+        t={t}
+        locale={locale}
+        membershipId={m.id}
+        groups={groups}
+        reloadGroups={reloadGroups}
+      />
 
       {/* Carpool groups — alternate driver, one confirmation logs everyone */}
-      <GroupsPanel membershipId={m.id} t={t} />
+      <GroupsPanel membershipId={m.id} t={t} locale={locale} groups={groups} reload={reloadGroups} />
 
       {/* Brick 3 — record a carpool */}
       <div className="mt-6 border-t border-gray-100 pt-5">

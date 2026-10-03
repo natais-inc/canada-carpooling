@@ -1,56 +1,122 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { UsersRound, Plus, Check, X, Loader2, Car, Crown } from 'lucide-react';
+import { UsersRound, Check, X, Loader2, Car, Crown, Mail } from 'lucide-react';
 
-type Member = { membershipId: string; name: string; status: string; isCreator: boolean };
-type Group = { id: string; name: string; myMembershipId: string; myStatus: string; members: Member[] };
+export type GroupMember = { membershipId: string; name: string; status: string; isCreator: boolean };
+export type Group = { id: string; name: string; myMembershipId: string; myStatus: string; members: GroupMember[] };
 
-export default function GroupsPanel({ membershipId, t }: { membershipId: string; t: any }) {
-  const router = useRouter();
+export const MAX_GROUP_MEMBERS = 4;
+
+/** The caller's groups for one membership — shared by the match list and the groups panel. */
+export function useMyGroups(membershipId: string) {
   const [groups, setGroups] = useState<Group[] | null>(null);
-  const [name, setName] = useState('');
-  const [emails, setEmails] = useState('');
-  const [creating, setCreating] = useState(false);
-  const [showCreate, setShowCreate] = useState(false);
-  const [busy, setBusy] = useState<string | null>(null);
-  const [confirmMsg, setConfirmMsg] = useState<Record<string, string>>({});
-
-  async function load() {
+  const reload = useCallback(async () => {
     try {
       const res = await fetch('/api/employee/groups');
       const b = await res.json().catch(() => ({ groups: [] }));
-      const mine = (b.groups || []).filter((g: Group) => g.myMembershipId === membershipId);
-      setGroups(mine);
+      setGroups((b.groups || []).filter((g: Group) => g.myMembershipId === membershipId));
     } catch {
       setGroups([]);
     }
-  }
-  useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [membershipId]);
+  useEffect(() => {
+    reload();
+  }, [reload]);
+  return { groups, reload };
+}
 
-  async function create() {
-    if (creating || !name.trim()) return;
-    setCreating(true);
-    try {
-      const memberEmails = emails.split(',').map((e) => e.trim()).filter(Boolean);
-      const res = await fetch('/api/employee/groups', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ membershipId, name, memberEmails }),
-      });
-      if (res.ok) {
-        setName('');
-        setEmails('');
-        setShowCreate(false);
-        await load();
-      }
-    } finally {
-      setCreating(false);
+/**
+ * Where a one-click invitation goes: the first group the member is ACTIVE in that
+ * still has room. `hasActive` tells "no group yet" (→ create one) from "all full".
+ */
+export function inviteTarget(groups: Group[] | null) {
+  const active = (groups || []).filter((g) => g.myStatus === 'ACTIVE');
+  return {
+    hasActive: active.length > 0,
+    target: active.find((g) => g.members.length < MAX_GROUP_MEMBERS) || null,
+    active,
+  };
+}
+
+/**
+ * Invite a colleague (by membership id or, as a fallback, by email) into the
+ * member's group — creating the group on the first invitation.
+ * Returns null on success, or an error code from the API.
+ */
+export async function inviteColleague(
+  membershipId: string,
+  groups: Group[] | null,
+  invitee: { membershipId?: string; email?: string },
+  locale: string,
+): Promise<string | null> {
+  const { hasActive, target } = inviteTarget(groups);
+  if (hasActive && !target) return 'group_full';
+  try {
+    const res = target
+      ? await fetch('/api/employee/groups', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            groupId: target.id,
+            membershipId,
+            action: 'invite',
+            inviteeMembershipId: invitee.membershipId,
+            inviteeEmail: invitee.email,
+          }),
+        })
+      : await fetch('/api/employee/groups', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            membershipId,
+            locale,
+            memberIds: invitee.membershipId ? [invitee.membershipId] : [],
+            memberEmails: invitee.email ? [invitee.email] : [],
+          }),
+        });
+    if (res.ok) return null;
+    const b = await res.json().catch(() => ({}));
+    return typeof b.error === 'string' ? b.error : 'error';
+  } catch {
+    return 'error';
+  }
+}
+
+export function inviteErrorText(code: string, t: any) {
+  if (code === 'colleague_not_found') return t('inviteNotFound');
+  if (code === 'group_full') return t('groupFull');
+  return t('inviteError');
+}
+
+export default function GroupsPanel({
+  membershipId, t, locale, groups, reload,
+}: {
+  membershipId: string; t: any; locale: string; groups: Group[] | null; reload: () => Promise<void>;
+}) {
+  const router = useRouter();
+  const [email, setEmail] = useState('');
+  const [showEmail, setShowEmail] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [emailMsg, setEmailMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [confirmMsg, setConfirmMsg] = useState<Record<string, string>>({});
+
+  async function inviteByEmail() {
+    const value = email.trim();
+    if (sending || !value) return;
+    setSending(true);
+    setEmailMsg(null);
+    const err = await inviteColleague(membershipId, groups, { email: value }, locale);
+    if (err) {
+      setEmailMsg({ ok: false, text: inviteErrorText(err, t) });
+    } else {
+      setEmail('');
+      setEmailMsg({ ok: true, text: t('inviteDone') });
+      await reload();
     }
+    setSending(false);
   }
 
   async function respond(groupId: string, action: 'accept' | 'decline' | 'leave') {
@@ -61,7 +127,7 @@ export default function GroupsPanel({ membershipId, t }: { membershipId: string;
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ groupId, membershipId, action }),
       });
-      await load();
+      await reload();
     } finally {
       setBusy(null);
     }
@@ -170,33 +236,41 @@ export default function GroupsPanel({ membershipId, t }: { membershipId: string;
             ))
           )}
 
-          {!showCreate ? (
+          {!showEmail ? (
             <button
-              onClick={() => setShowCreate(true)}
-              className="inline-flex items-center gap-2 self-start rounded-lg border border-gray-300 text-gray-700 text-sm font-medium px-3 py-2 hover:border-brand-500 hover:text-brand-700"
+              onClick={() => { setShowEmail(true); setEmailMsg(null); }}
+              className="inline-flex items-center gap-1.5 self-start text-xs text-gray-500 hover:text-brand-700"
             >
-              <Plus className="h-4 w-4" /> {t('groupCreate')}
+              <Mail className="h-3.5 w-3.5" /> {t('inviteByEmailLink')}
             </button>
           ) : (
             <div className="rounded-lg border border-gray-200 p-4 flex flex-col gap-3">
-              <input className={field} value={name} onChange={(e) => setName(e.target.value)} placeholder={t('groupNamePh')} maxLength={80} />
-              <input className={field} value={emails} onChange={(e) => setEmails(e.target.value)} placeholder={t('groupEmailsPh')} />
-              <p className="text-xs text-gray-400 -mt-1">{t('groupInviteHint')}</p>
-              <div className="flex gap-2">
+              <input
+                className={field}
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder={t('inviteEmailPh')}
+                maxLength={255}
+              />
+              <div className="flex flex-wrap items-center gap-2">
                 <button
-                  onClick={create}
-                  disabled={creating || !name.trim()}
+                  onClick={inviteByEmail}
+                  disabled={sending || !email.trim()}
                   className="inline-flex items-center gap-2 rounded-lg bg-brand-600 text-white text-sm font-medium px-4 py-2 hover:bg-brand-700 disabled:opacity-50"
                 >
-                  {creating ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
-                  {t('groupCreateBtn')}
+                  {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
+                  {t('inviteSend')}
                 </button>
                 <button
-                  onClick={() => { setShowCreate(false); setName(''); setEmails(''); }}
+                  onClick={() => { setShowEmail(false); setEmail(''); setEmailMsg(null); }}
                   className="rounded-lg border border-gray-300 text-gray-600 text-sm font-medium px-4 py-2 hover:bg-gray-50"
                 >
                   {t('groupCancel')}
                 </button>
+                {emailMsg ? (
+                  <span className={`text-sm ${emailMsg.ok ? 'text-green-700' : 'text-red-600'}`}>{emailMsg.text}</span>
+                ) : null}
               </div>
             </div>
           )}
