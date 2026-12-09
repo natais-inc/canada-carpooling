@@ -88,6 +88,7 @@
   "footer": {
     "description": "Employer-paid, organized home-to-work commuting. Your teams carpool with coworkers; you ease parking pressure and cut your carbon footprint.",
     "byline": "A product of North American Technologies and AI Solutions Inc.",
+    "bylinePrefix": "A product of",
     "product": "Product",
     "employers": "Employers",
     "faq": "FAQ",
