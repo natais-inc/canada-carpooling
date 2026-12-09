@@ -88,6 +88,7 @@
   "footer": {
     "description": "La navette domicile-travail organisée et payée par l'employeur. Vos équipes covoiturent entre collègues; vous réduisez la pression sur le stationnement et votre empreinte carbone.",
     "byline": "Un produit de North American Technologies and AI Solutions Inc.",
+    "bylinePrefix": "Un produit de",
     "product": "Produit",
     "employers": "Employeurs",
     "faq": "FAQ",
