@@ -20,7 +20,12 @@ export default function Footer() {
               <span className="text-xl font-bold text-white">CarpoolWork</span>
             </div>
             <p className="text-gray-400 text-sm max-w-md">{t('description')}</p>
-            <p className="text-gray-500 text-xs mt-4">{t('byline')}</p>
+            <p className="text-gray-500 text-xs mt-4">
+              {t('bylinePrefix')}{' '}
+              <a href={`https://natais.ca/${locale}`} className="underline hover:text-white transition-colors">
+                North American Technologies and AI Solutions Inc.
+              </a>
+            </p>
             <p className="text-gray-500 text-xs mt-1">{t('address')}</p>
           </div>
 
